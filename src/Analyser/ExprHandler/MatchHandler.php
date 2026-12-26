@@ -157,9 +157,10 @@ final class MatchHandler implements ExprHandler, PerFileAnalysisResettable
 		// computed for it.
 		/** @var list<array{ExpressionResult, MutatingScope, Expr}> $armTypeResults */
 		$armTypeResults = [];
-		$defaultArmTypeResult = null;
-		$defaultArmTypeResultOffset = 0;
-		$nativeScalarSubject = $condNativeType->isConstantScalarValue()->yes() && $condNativeType->equals($condType);
+		$defaultArmTypeResultOffset = null;
+		// Two expressions of type 123|456 can evaluate to different values.
+		$nativeSubjectValues = $condNativeType->getConstantScalarValues();
+		$nativeScalarSubject = count($nativeSubjectValues) === 1 && $condNativeType->equals($condType);
 		$hasNativeScalarMatch = false;
 		if ($condType->isEnum()->yes()) {
 			// enum match analysis would work even without this if branch
@@ -351,8 +352,8 @@ final class MatchHandler implements ExprHandler, PerFileAnalysisResettable
 				if (!$armResult->isAlwaysTerminating()) {
 					$armBodyScopes[] = $matchScope;
 				}
-				$defaultArmTypeResult = [$armResult, $defaultArmBodyScope, $arm->body];
 				$defaultArmTypeResultOffset = count($armTypeResults);
+				$armTypeResults[] = [$armResult, $defaultArmBodyScope, $arm->body];
 				continue;
 			}
 
@@ -372,7 +373,7 @@ final class MatchHandler implements ExprHandler, PerFileAnalysisResettable
 				}
 				$condNodes[] = new MatchExpressionArmCondition($armCond, $armCondScope, $armCond->getStartLine());
 				$armCondResult = $nodeScopeResolver->processExprNode($stmt, $armCond, $armCondScope, $storage, $nodeCallback, $deepContext);
-				if ($nativeScalarSubject && $condNativeType->equals($armCondResult->getNativeType())) {
+				if ($nativeScalarSubject && $nativeSubjectValues === $armCondResult->getNativeType()->getConstantScalarValues()) {
 					$hasNativeScalarMatch = true;
 				}
 				$conditionFlows[$i][$j] = $armCondResult->getVariableFlow();
@@ -478,8 +479,8 @@ final class MatchHandler implements ExprHandler, PerFileAnalysisResettable
 
 		// The default is a fallback even if it is written before a case.
 		// Require a native match before removing its contribution to either type.
-		if ($defaultArmTypeResult !== null && !$hasNativeScalarMatch) {
-			array_splice($armTypeResults, $defaultArmTypeResultOffset, 0, [$defaultArmTypeResult]);
+		if ($defaultArmTypeResultOffset !== null && $hasNativeScalarMatch) {
+			array_splice($armTypeResults, $defaultArmTypeResultOffset, 1);
 		}
 
 		if (!$hasDefaultCond && !$hasAlwaysTrueCond && $condType->isBoolean()->yes() && $condType->isConstantScalarValue()->yes()) {

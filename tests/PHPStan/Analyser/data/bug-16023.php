@@ -47,3 +47,36 @@ function defaultOnly(int $subject): void
 		default => 'fallback',
 	});
 }
+
+function independentLiteralUnions(bool $left, bool $right): void
+{
+	$subject = $left ? 123 : 456;
+	$candidate = $right ? 123 : 456;
+	assertType("'a'|'b'", match ($subject) {
+		$candidate => 'a',
+		default => 'b',
+	});
+	assertNativeType("'a'|'b'", match ($subject) {
+		default => 'b',
+		$candidate => 'a',
+	});
+}
+
+function independentMixedUnions(bool $left, bool $right, string $first, string $second): void
+{
+	$subject = $left ? 123 : $first;
+	$candidate = $right ? 123 : $second;
+	assertType("'a'|'b'", match ($subject) {
+		$candidate => 'a',
+		default => 'b',
+	});
+}
+
+function distinctScalarKinds(): void
+{
+	$subject = 123;
+	assertType("'b'", match ($subject) {
+		'123' => 'a',
+		default => 'b',
+	});
+}
